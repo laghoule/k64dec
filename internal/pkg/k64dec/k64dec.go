@@ -2,6 +2,7 @@ package k64dec
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/pterm/pterm"
 	corev1 "k8s.io/api/core/v1"
@@ -27,12 +28,22 @@ func PrintDecodedSecret(data []byte) error {
 		return err
 	}
 
-	for k, v := range secret.Data {
-		print(k, string(v))
+	dataKeys := make([]string, 0, len(secret.Data))
+	for k := range secret.Data {
+		dataKeys = append(dataKeys, k)
+	}
+	slices.Sort(dataKeys)
+	for _, k := range dataKeys {
+		print(k, string(secret.Data[k]))
 	}
 
-	for k, v := range secret.StringData {
-		print(k, v)
+	stringDataKeys := make([]string, 0, len(secret.StringData))
+	for k := range secret.StringData {
+		stringDataKeys = append(stringDataKeys, k)
+	}
+	slices.Sort(stringDataKeys)
+	for _, k := range stringDataKeys {
+		print(k, secret.StringData[k])
 	}
 
 	return nil
