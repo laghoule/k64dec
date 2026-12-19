@@ -3,16 +3,22 @@ on:
   release:
     types: [created]
 
+permissions:
+  contents: read
+
 jobs:
   test-before-release:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       matrix:
         go: ["1.27.x"]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Setup Go for use with actions
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ matrix.go }}
       - run: go test ./...
@@ -20,18 +26,25 @@ jobs:
   releases-matrix:
     name: Release Go Binary
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: test-before-release
+    permissions:
+      contents: write
     strategy:
       matrix:
         goos: [linux, windows, darwin]
         goarch: [amd64, arm64]
     steps:
-      - uses: actions/checkout@v6
-      - name: Set VERSION env
-        run: echo VERSION=$(echo ${GITHUB_REF} | rev | cut -d'/' -f 1 | rev ) >> ${GITHUB_ENV}
-      - uses: wangyoucao577/go-release-action@v1.55
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          github_token: ${{ secrets.K64DEC_TOKEN }}
+          persist-credentials: false
+      - name: Set VERSION env
+        run: |
+          VERSION="$(printf '%s\n' "$GITHUB_REF" | rev | cut -d'/' -f 1 | rev)"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - uses: wangyoucao577/go-release-action@279495102627de7960cbc33434ab01a12bae144b # v1.55
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           goos: ${{ matrix.goos }}
           goarch: ${{ matrix.goarch }}
           goversion: "1.27.0"
@@ -42,15 +55,23 @@ jobs:
           extra_files: LICENSE README.md
           retry: 10
 
-  docker:
+  docker-ghcr:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: test-before-release
+    permissions:
+      contents: read
+      packages: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set VERSION env
-        run: echo VERSION=$(echo ${GITHUB_REF} | rev | cut -d'/' -f 1 | rev ) >> ${GITHUB_ENV}
+        run: |
+          VERSION="$(printf '%s\n' "$GITHUB_REF" | rev | cut -d'/' -f 1 | rev)"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       - name: Publish to Github Registry
-        uses: elgohr/Publish-Docker-Github-Action@v5
+        uses: elgohr/Publish-Docker-Github-Action@1c2f28ccd9476e8a936ac9a1f287405504c93304 # v5
         env:
           VERSION: ${{ env.VERSION }}
           GIT_COMMIT: ${{ github.sha }}
@@ -58,13 +79,26 @@ jobs:
         with:
           name: laghoule/k64dec
           username: ${{ github.actor }}
-          password: ${{ secrets.K64DEC_TOKEN }}
+          password: ${{ secrets.GITHUB_TOKEN }}
           buildargs: VERSION, GIT_COMMIT, GIT_REF
           registry: ghcr.io
           tags: "latest,${{ env.VERSION }}"
           tag_semver: true
+
+  docker-dockerhub:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: test-before-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set VERSION env
+        run: |
+          VERSION="$(printf '%s\n' "$GITHUB_REF" | rev | cut -d'/' -f 1 | rev)"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       - name: Publish to Docker Registry
-        uses: elgohr/Publish-Docker-Github-Action@v5
+        uses: elgohr/Publish-Docker-Github-Action@1c2f28ccd9476e8a936ac9a1f287405504c93304 # v5
         env:
           VERSION: ${{ env.VERSION }}
           GIT_COMMIT: ${{ github.sha }}
